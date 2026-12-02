@@ -137,10 +137,38 @@ app.post('/auth/logout', (req, res) => {
 });
 
 // ===== API =====
+const syncInfo = (lastSyncAt) => ({
+  lastSyncAt: lastSyncAt || null,
+  nextSyncAt: lastSyncAt ? lastSyncAt + config.syncCooldownMs : null,
+  cooldownMs: config.syncCooldownMs,
+});
+
 app.get('/api/me', requireUser, async (req, res) => {
-  const { rows } = await query('SELECT id, name FROM users WHERE id = $1', [req.userId]);
+  const { rows } = await query('SELECT id, name, last_sync_at FROM users WHERE id = $1', [req.userId]);
   if (!rows[0]) return res.status(401).json({ error: 'Chưa đăng nhập' });
-  res.json({ user: rows[0], server: serverStatus() });
+  const { last_sync_at, ...user } = rows[0];
+  res.json({ user, sync: syncInfo(Number(last_sync_at)), server: serverStatus() });
+});
+
+/**
+ * Bắt đầu 1 lần đồng bộ. Chỉ cho phép khi lần gần nhất đã cách ít nhất SYNC_COOLDOWN_MIN phút.
+ * Dùng 1 câu UPDATE có điều kiện để 2 tab bấm cùng lúc cũng chỉ 1 tab được chạy.
+ */
+app.post('/api/sync', requireUser, async (req, res) => {
+  const now = Date.now();
+  const { rows } = await query(
+    `UPDATE users SET last_sync_at = $1 WHERE id = $2 AND last_sync_at <= $3 RETURNING last_sync_at`,
+    [now, req.userId, now - config.syncCooldownMs]);
+  if (!rows[0]) {
+    const cur = await query('SELECT last_sync_at FROM users WHERE id = $1', [req.userId]);
+    const info = syncInfo(Number(cur.rows[0]?.last_sync_at));
+    return res.status(429).json({
+      error: `Mỗi lần đồng bộ cần cách nhau ít nhất ${config.syncCooldownMs / 60_000} phút`,
+      code: 'sync_cooldown',
+      ...info,
+    });
+  }
+  res.json(syncInfo(now));
 });
 
 app.get('/api/pages', requireUser, async (req, res) => {
@@ -160,6 +188,12 @@ app.post('/api/pages/:id/reels', requireUser, async (req, res) => {
     `SELECT p.* FROM user_pages up JOIN pages p ON p.id = up.page_id
      WHERE up.user_id = $1 AND p.id = $2`, [req.userId, req.params.id]);
   if (!rows[0]) return res.status(404).json({ error: 'Không tìm thấy page' });
+
+  // Chỉ lấy dữ liệu trong 1 phiên đồng bộ hợp lệ (đã bấm Đồng bộ qua POST /api/sync)
+  const u = await query('SELECT last_sync_at FROM users WHERE id = $1', [req.userId]);
+  if (Date.now() - Number(u.rows[0]?.last_sync_at || 0) > config.syncWindowMs) {
+    return res.status(403).json({ error: 'Phiên đồng bộ đã hết hạn, hãy bấm Đồng bộ dữ liệu', code: 'sync_required' });
+  }
 
   const after = typeof req.body?.after === 'string' ? req.body.after : null;
   const sinceMs = Number.isFinite(req.body?.sinceMs) ? req.body.sinceMs : 0;

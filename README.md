@@ -27,7 +27,7 @@ Trình duyệt ── reelview-frontend.vercel.app ──(rewrite /api, /auth)�
 
 ## Đánh đổi của gói miễn phí
 
-- **Chỉ quét khi có người mở web.** Không có quét nền: page chỉ được cập nhật khi người quản lý nó mở web, và các page quá 24 giờ chưa cập nhật sẽ tự quét.
+- **Chỉ cập nhật khi người dùng bấm "Đồng bộ dữ liệu"**, mỗi lần cách nhau ít nhất 30 phút. Không có quét nền.
 - **Dữ liệu nằm trên trình duyệt.** Đổi máy hoặc xóa dữ liệu duyệt web sẽ mất dữ liệu. Người dùng sao lưu bằng nút "Xuất dữ liệu" / "Nhập dữ liệu".
 - **Render free có thể khởi động chậm** (khoảng 30–60 giây) nếu cronjob ping bị lỡ.
 
@@ -71,9 +71,10 @@ Một service chạy 24/7 dùng khoảng 744 giờ/tháng, nằm trong hạn m�
 |---|---|---|
 | GET | `/auth/login`, `/auth/callback` | Đăng nhập Facebook, lưu Page Token |
 | POST | `/auth/logout` | Đăng xuất |
-| GET | `/api/me` | Thông tin người dùng |
+| GET | `/api/me` | Thông tin người dùng + trạng thái đồng bộ (`lastSyncAt`, `nextSyncAt`) |
+| POST | `/api/sync` | Bắt đầu 1 lần đồng bộ. `429` nếu lần trước chưa quá `SYNC_COOLDOWN_MIN` (30) phút |
 | GET | `/api/pages` | Danh sách page của người dùng |
-| POST | `/api/pages/:id/reels` | Body `{ after?, sinceMs? }` -> `{ reels, after, throttledUntil }`. Lỗi: `429` (kèm `retryAt`), `409` (token hết hiệu lực) |
+| POST | `/api/pages/:id/reels` | Body `{ after? }` -> `{ reels, after, throttledUntil }`. Chỉ gọi được trong `SYNC_WINDOW_MIN` (60) phút sau khi bấm đồng bộ, ngoài ra `403`. Lỗi khác: `429` (kèm `retryAt`), `409` (token hết hiệu lực) |
 | GET | `/healthz` | Cho cronjob |
 
 ## Lưu ý kỹ thuật

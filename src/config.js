@@ -19,6 +19,10 @@ export const config = {
   graphVersion: env.GRAPH_VERSION || 'v23.0',
   scopes: env.FB_SCOPES || 'pages_show_list,pages_read_engagement,read_insights,business_management',
   viewMetric: env.REEL_VIEW_METRIC || 'blue_reels_play_count',
-  minCallGapMs: num('MIN_CALL_GAP_MS', 300),
+  minCallGapMs: num('MIN_CALL_GAP_MS', 100),
   usageThrottlePct: num('USAGE_THROTTLE_PCT', 75),
+  // Người dùng phải tự bấm Đồng bộ; mỗi lần cách nhau ít nhất N phút (chống spam)
+  syncCooldownMs: num('SYNC_COOLDOWN_MIN', 30) * 60_000,
+  // Sau khi bấm Đồng bộ, trình duyệt được phép lấy dữ liệu trong N phút
+  syncWindowMs: num('SYNC_WINDOW_MIN', 60) * 60_000,
 };

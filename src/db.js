@@ -41,6 +41,7 @@ export async function migrate() {
       created_at BIGINT NOT NULL,
       last_login_at BIGINT NOT NULL
     );
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS last_sync_at BIGINT NOT NULL DEFAULT 0;
     -- status: ok | token_invalid
     CREATE TABLE IF NOT EXISTS pages (
       id TEXT PRIMARY KEY,
