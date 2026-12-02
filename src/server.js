@@ -141,6 +141,7 @@ const syncInfo = (lastSyncAt) => ({
   lastSyncAt: lastSyncAt || null,
   nextSyncAt: lastSyncAt ? lastSyncAt + config.syncCooldownMs : null,
   cooldownMs: config.syncCooldownMs,
+  dev: config.isDev,
 });
 
 app.get('/api/me', requireUser, async (req, res) => {
@@ -226,5 +227,6 @@ app.use((err, req, res, _next) => {
 
 export async function start(port = config.port) {
   await migrate();
-  return app.listen(port, () => console.log(`ReelView API chạy ở cổng ${port} (frontend: ${FRONTEND})`));
+  return app.listen(port, () => console.log(`ReelView API chạy ở cổng ${port} (frontend: ${FRONTEND})` +
+    (config.isDev ? ' [CHẾ ĐỘ DEV: không giới hạn thời gian chờ đồng bộ]' : '')));
 }
