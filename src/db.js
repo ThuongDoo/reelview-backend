@@ -1,65 +1,60 @@
-import { DatabaseSync } from 'node:sqlite';
-import fs from 'node:fs';
-import path from 'node:path';
+import pg from 'pg';
 import { config } from './config.js';
 
-fs.mkdirSync(path.dirname(path.resolve(config.dbPath)), { recursive: true });
+// Server chỉ lưu tài khoản, danh sách page và Page Token (đã mã hóa).
+// Dữ liệu reels nằm trong trình duyệt của người dùng.
+const isLocal = /@(localhost|127\.0\.0\.1)[:/]/.test(config.databaseUrl);
 
-export const db = new DatabaseSync(config.dbPath);
+let pool = new pg.Pool({
+  connectionString: config.databaseUrl,
+  ssl: isLocal ? false : { rejectUnauthorized: false }, // Neon/Supabase bắt buộc SSL
+  max: 5,
+});
 
-db.exec(`
-PRAGMA journal_mode = WAL;
-PRAGMA busy_timeout = 5000;
+/** Dùng cho test: thay pool bằng DB giả lập */
+export function setPool(p) {
+  pool = p;
+}
 
-CREATE TABLE IF NOT EXISTS users (
-  id TEXT PRIMARY KEY,
-  name TEXT,
-  created_at INTEGER,
-  last_login_at INTEGER
-);
+export const query = (text, params) => pool.query(text, params);
 
--- Mỗi page chỉ lưu 1 lần dù nhiều user cùng quản lý -> không quét trùng
--- status: queued | scanning | ok | throttled | error | token_invalid
-CREATE TABLE IF NOT EXISTS pages (
-  id TEXT PRIMARY KEY,
-  name TEXT,
-  picture TEXT,
-  token_enc TEXT,
-  status TEXT NOT NULL DEFAULT 'queued',
-  last_error TEXT,
-  last_scanned_at INTEGER,
-  next_scan_at INTEGER NOT NULL DEFAULT 0,
-  full_scanned INTEGER NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS idx_pages_next ON pages(next_scan_at);
+export async function withTransaction(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const out = await fn(client);
+    await client.query('COMMIT');
+    return out;
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}
 
-CREATE TABLE IF NOT EXISTS user_pages (
-  user_id TEXT NOT NULL,
-  page_id TEXT NOT NULL,
-  PRIMARY KEY (user_id, page_id)
-);
-
-CREATE TABLE IF NOT EXISTS reels (
-  id TEXT PRIMARY KEY,
-  page_id TEXT NOT NULL,
-  description TEXT,
-  permalink TEXT,
-  created_time INTEGER,
-  length REAL,
-  views INTEGER,
-  likes INTEGER,
-  comments INTEGER,
-  updated_at INTEGER
-);
-CREATE INDEX IF NOT EXISTS idx_reels_page ON reels(page_id, created_time DESC);
-
--- Lịch sử số liệu để xem tăng trưởng theo thời gian
-CREATE TABLE IF NOT EXISTS reel_snapshots (
-  reel_id TEXT NOT NULL,
-  ts INTEGER NOT NULL,
-  views INTEGER,
-  likes INTEGER,
-  comments INTEGER
-);
-CREATE INDEX IF NOT EXISTS idx_snap_reel ON reel_snapshots(reel_id, ts);
-`);
+export async function migrate() {
+  await query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      created_at BIGINT NOT NULL,
+      last_login_at BIGINT NOT NULL
+    );
+    -- status: ok | token_invalid
+    CREATE TABLE IF NOT EXISTS pages (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      picture TEXT,
+      token_enc TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'ok',
+      last_error TEXT,
+      throttled_until BIGINT NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS user_pages (
+      user_id TEXT NOT NULL,
+      page_id TEXT NOT NULL,
+      PRIMARY KEY (user_id, page_id)
+    );
+  `);
+}

@@ -1,0 +1,15 @@
+# Gọi /healthz mỗi 10 phút để Render free không ngủ (Render ngủ sau 15 phút không có truy cập).
+# Cần đặt biến repo: Settings -> Secrets and variables -> Actions -> Variables -> BACKEND_URL
+# Lưu ý: GitHub có thể chạy trễ vài phút, và tự tắt lịch nếu repo không có commit trong 60 ngày.
+# Nên dùng thêm cron-job.org (xem README) cho chắc.
+name: keep-alive
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    if: vars.BACKEND_URL != ''
+    steps:
+      - run: curl -fsS --retry 3 --max-time 90 "${{ vars.BACKEND_URL }}/healthz"

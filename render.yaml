@@ -3,27 +3,20 @@ services:
   - type: web
     name: reelview-api
     runtime: node
-    # Cần gói trả phí (starter trở lên) vì:
-    #  - gói free tự ngủ sau 15 phút không có truy cập -> bộ quét nền dừng
-    #  - gói free không có ổ đĩa lưu trữ -> SQLite mất dữ liệu mỗi lần deploy/restart
-    plan: starter
+    plan: free
     region: singapore
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /healthz
-    disk:
-      name: data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
-      - key: DB_PATH
-        value: /var/data/reelview.db
+      - key: DATABASE_URL
+        sync: false # Connection string của Neon
       - key: FB_APP_ID
         sync: false
       - key: FB_APP_SECRET
         sync: false
       - key: FRONTEND_URL
-        sync: false # vd https://reelview.vercel.app
+        sync: false # vd https://reelview-frontend.vercel.app
       - key: SESSION_SECRET
         generateValue: true
       - key: TOKEN_ENCRYPTION_KEY
