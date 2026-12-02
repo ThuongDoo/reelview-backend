@@ -49,12 +49,49 @@ const listParams = (after) => ({ fields: LIST_FIELDS, limit: 25, ...(after ? { a
  *   after = null: đã hết (hoặc đã chạm mốc `sinceMs`).
  *   throttledUntil: dữ liệu vẫn hợp lệ nhưng client nên tạm dừng page này tới thời điểm đó.
  */
-export async function fetchReelsChunk(page, { after = null, sinceMs = 0 } = {}) {
+function assertPageUsable(page) {
   if (now() < appPausedUntil) throw throttledError(appPausedUntil, 'Ứng dụng đang chạm giới hạn của Meta');
   if (page.status === 'token_invalid') {
     throw new ApiError(409, { error: 'Token hết hiệu lực, cần đăng nhập lại', code: 'token_invalid' });
   }
   if (Number(page.throttled_until) > now()) throw throttledError(Number(page.throttled_until));
+}
+
+/**
+ * Lượt xem video của page theo từng ngày (Page Insights, metric PAGE_DAILY_METRIC), tối đa 90 ngày gần nhất.
+ * Facebook có sẵn lịch sử nên không cần chờ tích lũy. 1 lượt gọi / page.
+ * @returns {{ metric: string, days: { date: string, views: number }[], throttledUntil: number|null }}
+ *   date = 'YYYY-MM-DD' (ngày theo giờ Facebook, Pacific).
+ */
+export async function fetchPageDailyViews(page, { days = 90 } = {}) {
+  assertPageUsable(page);
+  try {
+    const token = decrypt(page.token_enc);
+    const until = Math.floor(now() / 1000);
+    const since = until - Math.min(days, 90) * 86400; // Facebook giới hạn 93 ngày mỗi lượt gọi
+    const res = await graphGet(`/${page.id}/insights`,
+      { metric: config.pageDailyMetric, period: 'day', since, until }, token);
+    let throttledUntil = null;
+    if (res.usage.pct >= config.usageThrottlePct) {
+      throttledUntil = await setThrottle(page.id, Math.max(res.usage.regainMinutes, 30));
+    }
+    const values = res.data.data?.find((m) => m.name === config.pageDailyMetric)?.values ?? [];
+    return {
+      metric: config.pageDailyMetric,
+      // end_time là thời điểm KẾT THÚC ngày -> lùi 1 ngày để ra ngày của số liệu
+      days: values.map((v) => ({
+        date: new Date(Date.parse(v.end_time) - 86400_000).toISOString().slice(0, 10),
+        views: typeof v.value === 'number' ? v.value : 0,
+      })),
+      throttledUntil,
+    };
+  } catch (e) {
+    throw await toApiError(page.id, e);
+  }
+}
+
+export async function fetchReelsChunk(page, { after = null, sinceMs = 0 } = {}) {
+  assertPageUsable(page);
 
   try {
     const token = decrypt(page.token_enc);

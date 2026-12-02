@@ -74,6 +74,7 @@ Một service chạy 24/7 dùng khoảng 744 giờ/tháng, nằm trong hạn m�
 | GET | `/api/me` | Thông tin người dùng + trạng thái đồng bộ (`lastSyncAt`, `nextSyncAt`) |
 | POST | `/api/sync` | Bắt đầu 1 lần đồng bộ. `429` nếu lần trước chưa quá `SYNC_COOLDOWN_MIN` (30) phút |
 | GET | `/api/pages` | Danh sách page của người dùng |
+| POST | `/api/pages/:id/daily` | Lượt xem video của page theo ngày, 90 ngày gần nhất (`PAGE_DAILY_METRIC`, mặc định `page_video_views`). Cùng điều kiện phiên đồng bộ như dưới |
 | POST | `/api/pages/:id/reels` | Body `{ after? }` -> `{ reels, after, throttledUntil }`. Chỉ gọi được trong `SYNC_WINDOW_MIN` (60) phút sau khi bấm đồng bộ, ngoài ra `403`. Lỗi khác: `429` (kèm `retryAt`), `409` (token hết hiệu lực) |
 | GET | `/healthz` | Cho cronjob |
 

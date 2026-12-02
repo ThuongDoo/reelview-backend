@@ -4,7 +4,7 @@ import { config } from './config.js';
 import { query, withTransaction, migrate } from './db.js';
 import { encrypt, sign, unsign } from './crypto.js';
 import { graphGet, graphGetAll, loginDialogUrl, exchangeCodeForLongLivedToken, GraphError } from './graph.js';
-import { fetchReelsChunk, serverStatus, ApiError } from './reels.js';
+import { fetchReelsChunk, fetchPageDailyViews, serverStatus, ApiError } from './reels.js';
 
 // Frontend (Vercel) proxy /api và /auth sang đây -> cookie là first-party trên domain frontend
 const FRONTEND = config.baseUrl;
@@ -183,21 +183,36 @@ app.get('/api/pages', requireUser, async (req, res) => {
  * Lấy 1 lô reels (tối đa 25). Body: { after?: string, sinceMs?: number }
  * Trả: { reels, after, throttledUntil }. Trình duyệt lưu reels vào IndexedDB và gọi tiếp với `after`.
  */
-app.post('/api/pages/:id/reels', requireUser, async (req, res) => {
+/** Page của user + kiểm tra đang trong 1 phiên đồng bộ hợp lệ (đã bấm Đồng bộ qua POST /api/sync) */
+async function pageInSync(req, res) {
   const { rows } = await query(
     `SELECT p.* FROM user_pages up JOIN pages p ON p.id = up.page_id
      WHERE up.user_id = $1 AND p.id = $2`, [req.userId, req.params.id]);
-  if (!rows[0]) return res.status(404).json({ error: 'Không tìm thấy page' });
-
-  // Chỉ lấy dữ liệu trong 1 phiên đồng bộ hợp lệ (đã bấm Đồng bộ qua POST /api/sync)
+  if (!rows[0]) {
+    res.status(404).json({ error: 'Không tìm thấy page' });
+    return null;
+  }
   const u = await query('SELECT last_sync_at FROM users WHERE id = $1', [req.userId]);
   if (Date.now() - Number(u.rows[0]?.last_sync_at || 0) > config.syncWindowMs) {
-    return res.status(403).json({ error: 'Phiên đồng bộ đã hết hạn, hãy bấm Đồng bộ dữ liệu', code: 'sync_required' });
+    res.status(403).json({ error: 'Phiên đồng bộ đã hết hạn, hãy bấm Đồng bộ dữ liệu', code: 'sync_required' });
+    return null;
   }
+  return rows[0];
+}
+
+/** Lượt xem video của page theo ngày (90 ngày gần nhất) */
+app.post('/api/pages/:id/daily', requireUser, async (req, res) => {
+  const page = await pageInSync(req, res);
+  if (page) res.json(await fetchPageDailyViews(page));
+});
+
+app.post('/api/pages/:id/reels', requireUser, async (req, res) => {
+  const page = await pageInSync(req, res);
+  if (!page) return;
 
   const after = typeof req.body?.after === 'string' ? req.body.after : null;
   const sinceMs = Number.isFinite(req.body?.sinceMs) ? req.body.sinceMs : 0;
-  res.json(await fetchReelsChunk(rows[0], { after, sinceMs }));
+  res.json(await fetchReelsChunk(page, { after, sinceMs }));
 });
 
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
