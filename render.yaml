@@ -1,0 +1,30 @@
+# Render Blueprint: Dashboard -> New -> Blueprint -> chọn repo này
+services:
+  - type: web
+    name: reelview-api
+    runtime: node
+    # Cần gói trả phí (starter trở lên) vì:
+    #  - gói free tự ngủ sau 15 phút không có truy cập -> bộ quét nền dừng
+    #  - gói free không có ổ đĩa lưu trữ -> SQLite mất dữ liệu mỗi lần deploy/restart
+    plan: starter
+    region: singapore
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /healthz
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: DB_PATH
+        value: /var/data/reelview.db
+      - key: FB_APP_ID
+        sync: false
+      - key: FB_APP_SECRET
+        sync: false
+      - key: FRONTEND_URL
+        sync: false # vd https://reelview.vercel.app
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: TOKEN_ENCRYPTION_KEY
+        generateValue: true # KHÔNG đổi sau khi đã chạy
