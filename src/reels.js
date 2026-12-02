@@ -7,9 +7,6 @@ const MINUTE = 60_000;
 const now = () => Date.now();
 
 let appPausedUntil = 0; // chạm giới hạn cấp app -> từ chối mọi page tới khi hết hạn
-// Nếu Graph API không cho mở rộng video_insights ngay trong danh sách reels,
-// tự chuyển sang gọi insights riêng cho từng reel.
-let canExpandInsights = true;
 
 /** Lỗi trả thẳng về client: status HTTP + body JSON */
 export class ApiError extends Error {
@@ -35,14 +32,14 @@ const metricValue = (insights) =>
 const absoluteLink = (link) =>
   !link ? null : link.startsWith('http') ? link : `https://www.facebook.com${link}`;
 
-function listParams(expand, after) {
-  const fields = [
-    'id', 'description', 'created_time', 'permalink_url', 'length',
-    'likes.summary(true).limit(0)', 'comments.summary(true).limit(0)',
-    expand && `video_insights.metric(${config.viewMetric}){name,values}`,
-  ].filter(Boolean).join(',');
-  return { fields, limit: 25, ...(after ? { after } : {}) };
-}
+// `views` là lượt xem công khai của video, lấy luôn trong lượt gọi danh sách (không tốn thêm lượt gọi).
+// Các metric insights của Reels (vd blue_reels_play_count) thường trả rỗng nên chỉ dùng làm dự phòng.
+const LIST_FIELDS = [
+  'id', 'description', 'created_time', 'permalink_url', 'length', 'views',
+  'likes.summary(true).limit(0)', 'comments.summary(true).limit(0)',
+].join(',');
+
+const listParams = (after) => ({ fields: LIST_FIELDS, limit: 25, ...(after ? { after } : {}) });
 
 /**
  * Lấy MỘT trang (tối đa 25) reels của page. Trình duyệt gọi lặp lại với `after` để lấy tiếp.
@@ -61,16 +58,7 @@ export async function fetchReelsChunk(page, { after = null, sinceMs = 0 } = {}) 
 
   try {
     const token = decrypt(page.token_enc);
-    let expand = canExpandInsights;
-    let res;
-    try {
-      res = await graphGet(`/${page.id}/video_reels`, listParams(expand, after), token);
-    } catch (e) {
-      if (!(expand && e instanceof GraphError && e.code === 100)) throw e;
-      console.warn('[reels] Không mở rộng được video_insights, chuyển sang gọi riêng từng reel');
-      canExpandInsights = expand = false;
-      res = await graphGet(`/${page.id}/video_reels`, listParams(false, after), token);
-    }
+    const res = await graphGet(`/${page.id}/video_reels`, listParams(after), token);
 
     let throttledUntil = null;
     const softThrottle = async (usage) => {
@@ -87,8 +75,8 @@ export async function fetchReelsChunk(page, { after = null, sinceMs = 0 } = {}) 
         reachedCutoff = true;
         break;
       }
-      let views = metricValue(r.video_insights);
-      if (!expand && !throttledUntil) {
+      let views = r.views ?? null;
+      if (r.views === undefined && !throttledUntil) {
         const ins = await graphGet(`/${r.id}/video_insights`, { metric: config.viewMetric }, token);
         views = metricValue(ins.data);
         await softThrottle(ins.usage);

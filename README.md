@@ -62,8 +62,8 @@ Một service chạy 24/7 dùng khoảng 744 giờ/tháng, nằm trong hạn m�
 
 - Tạo app loại *Business* tại https://developers.facebook.com/apps, thêm **Facebook Login for Business**.
 - *Valid OAuth Redirect URIs*: `<FRONTEND_URL>/auth/callback` (URL **Vercel**, không phải Render). Khi dev thì thêm `http://localhost:5173/auth/callback`.
-- Để người ngoài dùng được: **Business Verification**, sau đó **App Review** cho `pages_show_list`, `pages_read_engagement`, `read_insights`, rồi chuyển app sang **Live**. Trước đó chỉ tài khoản trong *App Roles* đăng nhập được.
-- Page nằm trong Business Manager không hiện ra: thêm `business_management` vào `FB_SCOPES`. Quyền này cũng cần App Review.
+- Để người ngoài dùng được: **Business Verification**, sau đó **App Review** cho `pages_show_list`, `pages_read_engagement`, `read_insights`, `business_management`, rồi chuyển app sang **Live**. Trước đó chỉ tài khoản trong *App Roles* đăng nhập được.
+- Page trong Business Portfolio được lấy qua `/me/businesses` -> `owned_pages` / `client_pages` (cần quyền `business_management`).
 
 ## API
 
@@ -78,6 +78,6 @@ Một service chạy 24/7 dùng khoảng 744 giờ/tháng, nằm trong hạn m�
 
 ## Lưu ý kỹ thuật
 
-- Lượt xem lấy từ metric `blue_reels_play_count`. Nếu cột lượt xem trống, kiểm tra tài liệu *Video Insights* rồi sửa `REEL_VIEW_METRIC`.
+- Lượt xem lấy từ trường `views` của video (cùng lượt gọi danh sách). Metric insights `REEL_VIEW_METRIC` chỉ là dự phòng.
 - **Không được đổi `TOKEN_ENCRYPTION_KEY`** sau khi đã chạy. Nếu đổi, mọi người dùng phải đăng nhập lại.
 - Token mất hiệu lực khi người dùng đổi mật khẩu, gỡ app hoặc mất quyền admin page. Page sẽ báo "Cần đăng nhập lại".

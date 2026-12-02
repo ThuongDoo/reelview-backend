@@ -103,6 +103,8 @@ export function loginDialogUrl(state) {
   u.searchParams.set('redirect_uri', `${config.baseUrl}/auth/callback`);
   u.searchParams.set('state', state);
   u.searchParams.set('scope', config.scopes);
+  // Hỏi lại cả những quyền / page người dùng đã bỏ qua ở lần đăng nhập trước
+  u.searchParams.set('auth_type', 'rerequest');
   return u.toString();
 }
 

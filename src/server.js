@@ -60,6 +60,39 @@ app.get('/auth/login', (req, res) => {
   res.redirect(loginDialogUrl(state));
 });
 
+const PAGE_FIELDS = { fields: 'id,name,access_token,picture{url}', limit: 100 };
+
+/**
+ * Gom mọi page người dùng quản lý, mỗi page kèm Page Token riêng (mỗi page có hạn mức riêng):
+ *  - /me/accounts: page được gán quyền trực tiếp cho tài khoản
+ *  - /{business}/owned_pages, client_pages: page nằm trong Business Portfolio (cần quyền business_management)
+ */
+async function collectPages(userToken) {
+  const byId = new Map();
+  const add = (list) => list.forEach((p) => p.access_token && !byId.has(p.id) && byId.set(p.id, p));
+
+  add(await graphGetAll('/me/accounts', PAGE_FIELDS, userToken));
+
+  let businesses = [];
+  try {
+    businesses = await graphGetAll('/me/businesses', { fields: 'id,name', limit: 100 }, userToken);
+  } catch (e) {
+    // Người dùng không cấp business_management hoặc không có Business Portfolio -> bỏ qua
+    console.warn('[auth] Không đọc được Business Portfolio:', e.message);
+  }
+  for (const b of businesses) {
+    for (const edge of ['owned_pages', 'client_pages']) {
+      try {
+        add(await graphGetAll(`/${b.id}/${edge}`, PAGE_FIELDS, userToken));
+      } catch (e) {
+        console.warn(`[auth] ${b.name} /${edge}:`, e.message);
+      }
+    }
+  }
+  console.log(`[auth] ${byId.size} page (từ ${businesses.length} business)`);
+  return [...byId.values()];
+}
+
 app.get('/auth/callback', async (req, res) => {
   const { code, state, error_description } = req.query;
   if (error_description) return backWithError(res, error_description);
@@ -69,8 +102,7 @@ app.get('/auth/callback', async (req, res) => {
   try {
     const userToken = await exchangeCodeForLongLivedToken(code);
     const { data: me } = await graphGet('/me', { fields: 'id,name' }, userToken);
-    // Mỗi page trả về kèm Page Token riêng -> mỗi page có hạn mức riêng, không dồn vào 1 user
-    const pages = await graphGetAll('/me/accounts', { fields: 'id,name,access_token,picture{url}', limit: 100 }, userToken);
+    const pages = await collectPages(userToken);
 
     await withTransaction(async (db) => {
       const t = Date.now();
