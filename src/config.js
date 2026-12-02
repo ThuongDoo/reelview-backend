@@ -11,8 +11,9 @@ export const config = {
   // URL của FRONTEND (Vercel). Frontend proxy /api và /auth sang backend nên OAuth callback cũng đi qua frontend.
   baseUrl: (env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, ''),
   databaseUrl: required('DATABASE_URL'),
-  fbAppId: required('FB_APP_ID'),
-  fbAppSecret: required('FB_APP_SECRET'),
+  // Có thể để trống lúc mới deploy: server vẫn chạy, chỉ đăng nhập Facebook là chưa dùng được
+  fbAppId: env.FB_APP_ID || '',
+  fbAppSecret: env.FB_APP_SECRET || '',
   sessionSecret: required('SESSION_SECRET'),
   tokenKey: required('TOKEN_ENCRYPTION_KEY'),
   graphVersion: env.GRAPH_VERSION || 'v23.0',

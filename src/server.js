@@ -49,13 +49,16 @@ function requireUser(req, res, next) {
 }
 
 // ===== Đăng nhập Facebook =====
+const backWithError = (res, msg) => res.redirect(FRONTEND + '/?error=' + encodeURIComponent(msg));
+
 app.get('/auth/login', (req, res) => {
+  if (!config.fbAppId || !config.fbAppSecret) {
+    return backWithError(res, 'Máy chủ chưa được cấu hình Facebook App (FB_APP_ID / FB_APP_SECRET)');
+  }
   const state = crypto.randomBytes(16).toString('hex');
   setCookie(res, 'oauth_state', state, 600);
   res.redirect(loginDialogUrl(state));
 });
-
-const backWithError = (res, msg) => res.redirect(FRONTEND + '/?error=' + encodeURIComponent(msg));
 
 app.get('/auth/callback', async (req, res) => {
   const { code, state, error_description } = req.query;
